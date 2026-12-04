@@ -1,8 +1,9 @@
-
 # Deux services : le serveur MLflow et notre API
 services:
 
-  # ----- Service 1 : serveur MLflow (Tracking + Registry) -----
+  # ==================================================
+  # Service 1 : Serveur MLflow (Tracking + Model Registry)
+  # ==================================================
   mlflow:
     # Image officielle téléchargée depuis GHCR
     image: ghcr.io/mlflow/mlflow:v3.17.1
@@ -12,24 +13,33 @@ services:
       mlflow server
       --host 0.0.0.0
       --port 5000
-      --allowed-hosts mlflow:5000,localhost:5000,127.0.0.1:5000
       --backend-store-uri sqlite:////mlflow/mlflow.db
       --artifacts-destination /mlflow/artifacts
+      --allowed-hosts mlflow:5000,localhost:5000
 
-    # Interface MLflow accessible sur http://localhost:5000
+    # Interface MLflow accessible sur localhost:5000
     ports:
       - "5000:5000"
 
-    # Volume persistant pour la base de données et les artefacts
+    # Volume persistant pour sauvegarder les données MLflow
     volumes:
       - mlflow-data:/mlflow
 
-  # ----- Service 2 : notre API -----
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:5000/health', timeout=3).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 30s
+
+  # ==================================================
+  # Service 2 : Notre API
+  # ==================================================
   api:
-    # Construire l'image à partir du Dockerfile du dossier courant
+    # Construire l'image à partir du Dockerfile courant
     build: .
 
-    # API accessible sur http://localhost:8000
+    # Port de l'API
     ports:
       - "8000:8000"
 
@@ -38,16 +48,19 @@ services:
       # Adresse du serveur MLflow dans le réseau Docker
       MLFLOW_TRACKING_URI: http://mlflow:5000
 
-      # Charger le modèle champion depuis le Registry
+      # Charger le modèle Champion depuis le Registry
       MODEL_URI: models:/churn-model@champion
 
     # Démarrer MLflow avant l'API
     depends_on:
-      - mlflow
+      mlflow:
+        condition: service_healthy
 
     # Redémarrer l'API en cas d'échec
     restart: on-failure
 
-# ----- Déclaration des volumes nommés -----
+# ==================================================
+# Déclaration du volume nommé
+# ==================================================
 volumes:
   mlflow-data:

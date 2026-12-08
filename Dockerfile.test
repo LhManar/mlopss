@@ -1,0 +1,4 @@
+FROM python:3.11-slim
+RUN echo "TEST DOCKER OK"
+RUN python --version
+RUN uname -m
